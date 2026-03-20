@@ -1,0 +1,91 @@
+import customtkinter as ctk
+import pyttsx3
+import pygetwindow as gw
+import threading
+import time
+import random
+from PIL import Image
+import os
+import sys
+
+# --- CONFIGURATION ---
+BASE_PATH = os.path.dirname(os.path.abspath(__file__))
+PATH_JOURNAL = os.path.join(BASE_PATH, "journal.txt")
+IMAGE_NAME = os.path.join(BASE_PATH, "assistant.png")
+
+engine = pyttsx3.init()
+engine.setProperty('rate', 150)
+
+class AssistantMobile:
+    def __init__(self):
+        self.app = ctk.CTk()
+        
+        # Position initiale
+        self.x = 1100
+        self.y = 500
+        
+        self.app.geometry(f"150x150+{self.x}+{self.y}")
+        self.app.overrideredirect(True)
+        self.app.attributes("-topmost", True)
+        self.app.configure(fg_color="black")
+        self.app.wm_attributes("-transparentcolor", "black")
+
+        # Chargement de l'image
+        try:
+            self.img = ctk.CTkImage(light_image=Image.open(IMAGE_NAME), size=(120, 120))
+            self.label = ctk.CTkLabel(self.app, image=self.img, text="", cursor="hand2")
+        except:
+            self.label = ctk.CTkLabel(self.app, text="🤖\nImage ?", text_color="white")
+        
+        self.label.pack(pady=10)
+        self.label.bind("<Button-1>", lambda e: self.parler_activite())
+        
+        # Lancer les fils (threads)
+        threading.Thread(target=self.surveiller_activite, daemon=True).start()
+        threading.Thread(target=self.marcher, daemon=True).start()
+        
+        self.app.mainloop()
+
+    def marcher(self):
+        """Fait déplacer l'assistant aléatoirement"""
+        screen_width = self.app.winfo_screenwidth() - 150
+        screen_height = self.app.winfo_screenheight() - 150
+        
+        while True:
+            # Choisir une direction au hasard
+            new_x = self.x + random.randint(-50, 50)
+            new_y = self.y + random.randint(-50, 50)
+            
+            # Garder l'assistant dans l'écran
+            self.x = max(0, min(new_x, screen_width))
+            self.y = max(0, min(new_y, screen_height))
+            
+            # Appliquer le mouvement
+            self.app.geometry(f"150x150+{self.x}+{self.y}")
+            time.sleep(3) # Il bouge toutes les 3 secondes
+
+    def surveiller_activite(self):
+        """Enregistre les fenêtres ouvertes"""
+        while True:
+            try:
+                win = gw.getActiveWindow()
+                if win and win.title != "":
+                    with open(PATH_JOURNAL, "a", encoding="utf-8") as f:
+                        f.write(f"{win.title}\n")
+            except: pass
+            time.sleep(30)
+
+    def parler_activite(self):
+        """L'IA parle au clic"""
+        if os.path.exists(PATH_JOURNAL):
+            with open(PATH_JOURNAL, "r", encoding="utf-8") as f:
+                lignes = f.readlines()
+            activites = list(set([l.strip() for l in lignes if len(l) > 5]))[-3:]
+            message = "Bonjour, vous avez utilisé : " + ", ".join(activites) + ". Pensez à sauvegarder avant d'éteindre."
+            engine.say(message)
+        else:
+            engine.say("Je marche et je vous surveille !")
+        engine.runAndWait()
+
+if __name__ == "__main__":
+    AssistantMobile()
